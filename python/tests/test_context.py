@@ -1686,6 +1686,26 @@ def test_sql_with_options_no_dml(ctx):
         ctx.sql_with_options(sql, options=options)
 
 
+def test_sql_with_options_no_copy(ctx, tmp_path):
+    table_name = "copy_table"
+    batch = pa.RecordBatch.from_arrays(
+        [pa.array([1, 2, 3])],
+        names=["a"],
+    )
+    ctx.register_dataset(table_name, ds.dataset([batch]))
+    ctx.sql(f'INSERT INTO "{table_name}" VALUES (4)')
+
+    options = SQLOptions().with_allow_copy(allow=False)
+    with pytest.raises(Exception, match="COPY"):
+        ctx.sql_with_options(
+            f"COPY (SELECT * FROM {table_name}) TO '{tmp_path / 'copy.csv'}'",
+            options=options,
+        )
+
+    result = ctx.sql(f'SELECT * FROM "{table_name}"').collect()
+    assert result[0].column(0).to_pylist() == [1, 2, 3, 4]
+
+
 def test_sql_with_options_no_statements(ctx):
     sql = "SET time zone = 'UTC';"
     ctx.sql(sql)
